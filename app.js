@@ -3,7 +3,7 @@ window.startDailySpend=function(HOST){
 'use strict';
 const CUSTOM=true;
 let CATS={};const LOCKED=['Split wise','Lent to friend'],HIDE=['Lent to friend'],DEF=[['Transport','#00E5FF'],['Food','#FFB020'],['Super Market','#FF3DCB'],['Entertainment','#FFE600'],['Rent','#9B6BFF'],['Other','#7DF9C2'],['Split wise','#33FF99'],['Lent to friend','#FF6B6B']],PAL=['#00E5FF','#FFB020','#FF3DCB','#FFE600','#9B6BFF','#33FF99','#FF6B6B','#4D8DFF','#FF8A4D','#B6FF4D'];let newCol=PAL[0],owType='Food',etype=null;
-const TITLES={add:'Add spend',cal:'Calendar',fr:'Friends & splits',hist:'Payment history',type:'Type-wise spend',dash:'Dashboard'};
+const TITLES={add:'Add spend',cal:'Calendar',fr:'Friends & splits',hist:'Payment history',type:'Type-wise spend',dash:'Dashboard',appr:'Approvals',data:'My data & access'};
 const $=s=>document.querySelector(s);
 let ROOT={},S={entries:[],friends:[]},cat='Food',splitV=0,snooze=0,selF=[],editId=null,view='cal',tf='All',notified='',ewid=null;
 {const d=HOST.store.get('data');if(d)ROOT=d}
@@ -86,22 +86,47 @@ function shareWA(f,mode){const {L,A,Ar,B,Br,tb,net:nt}=sumF(f,true);
  const w=window.open('https://wa.me/'+p+'?text='+encodeURIComponent(t),'_blank');
  if(!w){try{navigator.clipboard.writeText(t)}catch(e){}toast('Could not open WhatsApp from here. The summary was copied; paste it in WhatsApp.')}}
 function drawSummary(f){const {L,A,Ar,B,Br,tb,net:nt}=sumF(f,true);
- const W=720,rh=64,blocks=(A>.005?1:0)+(B>.005?1:0),H=150+Math.max(1,L.length)*rh+blocks*190+130+(tb?50:0),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
- const clip=(s,n)=>s.length>n?s.slice(0,n-1)+'…':s,R=(t,y,col,font)=>{x.textAlign='right';x.fillStyle=col;x.font=font;x.fillText(t,W-28,y);x.textAlign='left'},T=(t,y,col,font)=>{x.fillStyle=col;x.font=font;x.fillText(t,28,y)};
- x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#0F4C4A';x.fillRect(0,0,W,120);
- T(clip('Shared expenses - '+f,30),56,'#fff','700 34px sans-serif');T('As of '+dstr(todayS(),{day:'numeric',month:'long',year:'numeric'}),94,'#fff','400 22px sans-serif');
- let y=150;
- L.forEach(e=>{const o=isO(e),sh=shareF(e,f),ps=paidSum(e,f),left=Math.max(0,sh-ps),lab=o?'Taken':isL(e)?'Sent':'Spent',fs=d=>d?dstr(d,{day:'numeric',month:'short',year:'2-digit'}):'',sd=(e.paidOn||{})[f],full=!tbc(e)&&left<=.005;
-  T(clip(e.cat+(e.note?' · '+e.note:''),26),y+24,'#14201F','600 24px sans-serif');
-  T(lab+' '+fs(e.date),y+50,'#5E6F6C','400 20px sans-serif');
-  R(tbc(e)?'To be confirmed':money(sh),y+24,'#14201F','700 26px sans-serif');
-  R(clip(tbc(e)?'Amount pending':full?(o?'Paid back ':'Settled ')+fs(sd):ps>0?'Paid '+money(ps)+' · Left '+money(left):(o?'I owe you':'Pending'),34),y+50,full?'#1B7F3B':'#C2410C','600 20px sans-serif');
-  x.strokeStyle='#D5E0DC';x.lineWidth=1;x.beginPath();x.moveTo(28,y+rh-6);x.lineTo(W-28,y+rh-6);x.stroke();y+=rh});
- if(!L.length){T('No shared expenses yet.',y+30,'#5E6F6C','400 22px sans-serif');y+=rh}
- const blk=(h,t,s)=>{y+=30;T(h,y,'#0F4C4A','700 26px sans-serif');y+=42;T('Total',y,'#14201F','500 24px sans-serif');R(money(t),y,'#14201F','700 24px sans-serif');y+=40;T('Settled',y,'#14201F','500 24px sans-serif');R(money(s),y,'#1B7F3B','700 24px sans-serif');y+=44;T('Remaining',y,'#14201F','700 26px sans-serif');R(money(t-s),y,'#C2410C','800 28px sans-serif');y+=16};
- if(A>.005)blk('You owe me',A,Ar);if(B>.005)blk('I owe you',B,Br);
- if(tb){y+=36;T(tb+(tb==1?' item has':' items have')+' an amount to be confirmed',y,'#5E6F6C','400 20px sans-serif')}
- y+=50;x.fillStyle='#0F4C4A';x.fillRect(20,y-36,W-40,56);T('Net balance',y,'#fff','700 26px sans-serif');R(Math.abs(nt)>.005?(nt>0?'You owe me ':'I owe you ')+money(Math.abs(nt)):'All settled',y,'#fff','800 26px sans-serif');return c}
+ const W=720,P=28,GREEN='#1B7F3B',RED='#B42318',INK='#14201F',MUTE='#5E6F6C',LINE='#D5E0DC',BRAND='#0F4C4A',F='sans-serif';
+ const c=document.createElement('canvas'),x=c.getContext('2d');
+ const fd=d=>d?dstr(d,{day:'numeric',month:'short',year:'numeric'}):'Date not saved';
+ // Splits text into lines that fit the width; long words are broken too
+ const wrap=(t,w,font)=>{x.font=font;const out=[];String(t).split('\n').forEach(par=>{let line='';par.split(/\s+/).filter(Boolean).forEach(word=>{
+   while(x.measureText(word).width>w){let k=word.length;while(k>1&&x.measureText(word.slice(0,k)).width>w)k--;if(line){out.push(line);line=''}out.push(word.slice(0,k));word=word.slice(k)}
+   const t2=line?line+' '+word:word;if(x.measureText(t2).width>w){out.push(line);line=word}else line=t2});out.push(line)});return out.filter((l,i)=>l||i===0)};
+ // Every block is laid out twice: once to measure the height, once to draw
+ const run=draw=>{let y=0;
+  const text=(t,font,col,opt={})=>{const lh=opt.lh||Math.round(parseInt(font.match(/(\d+)px/)[1])*1.3),w=opt.w||W-2*P,x0=opt.x===undefined?P:opt.x,ls=wrap(t,w,font);
+   if(draw){x.font=font;x.fillStyle=col;x.textAlign=opt.right?'right':'left';x.textBaseline='top';ls.forEach((l,i)=>x.fillText(l,opt.right?x0+w:x0,y+i*lh))}return ls.length*lh};
+  const rule=()=>{if(draw){x.strokeStyle=LINE;x.lineWidth=1;x.beginPath();x.moveTo(P,y);x.lineTo(W-P,y);x.stroke()}};
+  // Header
+  if(draw){x.fillStyle=BRAND;x.fillRect(0,0,W,run.headH)}let hy=y;y+=22;y+=text('Shared expenses - '+f,'700 26px '+F,'#fff')+4;y+=text('As of '+dstr(todayS(),{day:'numeric',month:'long',year:'numeric'}),'400 16px '+F,'#D8EFEC')+20;
+  run.headH=y-hy;
+  y+=16;
+  if(draw){x.font='600 13px '+F;x.fillStyle=MUTE;x.textAlign='left';x.fillText('DATE · DETAILS',P,y);x.textAlign='right';x.fillText('AMOUNT · BALANCE',W-P,y)}y+=24;rule();y+=12;
+  // One block per split
+  L.forEach(e=>{const o=isO(e),sh=shareF(e,f),ps=paidSum(e,f),left=Math.max(0,sh-ps),T0=tbc(e),pl=(e.pay||{})[f]||[];
+   const col=T0?MUTE:left<=.005?MUTE:o?GREEN:RED,st=T0?'Amount to be confirmed':left<=.005?'Settled':(o?'I owe you ':'You owe me ')+money(left);
+   const RW=250,LW=W-2*P-RW-16,y0=y;
+   let h1=text(fd(e.date)+' · '+(o?'Taken':isL(e)?'Lent':'Spent'),'600 15px '+F,MUTE,{w:LW});y+=h1+2;
+   h1=text(e.cat+(e.note?' - '+e.note:''),'500 17px '+F,INK,{w:LW});y+=h1;
+   if(!T0&&pl.length){y+=4;y+=text(pl.map(p=>'Paid '+money(p.a)+(p.d?' on '+fd(p.d):'')+(p.n?' ('+p.n+')':'')).join('\n'),'400 14px '+F,MUTE,{w:LW,lh:19})}
+   const yl=y;y=y0;y+=text(T0?'TBC':money(sh),'700 18px '+F,INK,{x:W-P-RW,w:RW,right:1})+3;y+=text(st,'700 15px '+F,col,{x:W-P-RW,w:RW,right:1});
+   y=Math.max(y,yl)+12;rule();y+=12});
+  if(!L.length)y+=text('No shared expenses yet.','400 17px '+F,MUTE)+12;
+  // Totals
+  const blk=(h,t,s,col)=>{y+=10;y+=text(h,'700 18px '+F,BRAND)+8;
+   [['Total',money(t),INK],['Settled',money(s),INK],['Remaining',money(t-s),col]].forEach(([a,b,cl])=>{text(a,'500 16px '+F,INK);text(b,'700 16px '+F,cl,{right:1});y+=24});y+=6};
+  if(A>.005)blk('You owe me',A,Ar,RED);if(B>.005)blk('I owe you',B,Br,GREEN);
+  if(tb)y+=text(tb+(tb==1?' item has':' items have')+' an amount still to be confirmed.','400 14px '+F,MUTE)+8;
+  // Final net payment: the largest, boldest text in the picture
+  y+=14;const bx=y,col=nt>.005?RED:nt<-.005?GREEN:BRAND;
+  let inner=16;inner+=text('FINAL NET PAYMENT','700 15px '+F,'#fff',{x:P+20,w:W-2*P-40})+6;
+  const lab=Math.abs(nt)>.005?(nt>0?'You owe me':'I owe you'):'All settled';
+  if(draw){x.fillStyle=col;x.beginPath();if(x.roundRect)x.roundRect(P,bx,W-2*P,run.boxH,16);else x.rect(P,bx,W-2*P,run.boxH);x.fill();y=bx+16;text('FINAL NET PAYMENT','700 15px '+F,'#fff',{x:P+20,w:W-2*P-40});y=bx+inner}else y=bx+inner;
+  inner+=text(lab,'700 22px '+F,'#fff',{x:P+20,w:W-2*P-40})+2;y=bx+inner;
+  if(Math.abs(nt)>.005){inner+=text(money(Math.abs(nt)),'800 46px '+F,'#fff',{x:P+20,w:W-2*P-40,lh:54});}
+  inner+=18;run.boxH=inner;y=bx+inner+24;return y};
+ run(false);const H=Math.ceil(run(false));c.width=W;c.height=H;x.fillStyle='#fff';x.fillRect(0,0,W,H);run(true);return c}
 async function sharePic(f){const c=drawSummary(f),t=shareWA(f,'text');
  try{const blob=await new Promise(r=>c.toBlob(r,'image/png')),file=new File([blob],'splits-'+f+'.png',{type:'image/png'});
   if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],text:t,title:'Split summary'});return}}catch(e){if(e&&e.name==='AbortError')return}
@@ -112,20 +137,53 @@ function showFriend(f){const grp0=e=>(e.hid||[]).includes(f)?(settledF(e,f)?3:2)
  const L=S.entries.filter(e=>inv(e,f)).sort((a,b)=>grp0(a)-grp0(b)||b.date.localeCompare(a.date)||b.id-a.id);
  const tot=L.reduce((s,e)=>s+fshare(e,f),0),pend=L.reduce((s,e)=>s+owed(e,f),0),io=L.reduce((s,e)=>s+iowe(e,f),0),bb=pend-io,nh=L.filter(e=>(e.hid||[]).includes(f)).length,SS=sumF(f,true),ns=L.filter(e=>!(e.hid||[]).includes(f)&&settledF(e,f)).length,bulk=(ns||nh)?`<div class="two">${ns?`<button id="hall">Hide all settled (${ns})</button>`:''}${nh?`<button id="uall">Unhide all (${nh})</button>`:''}</div>`:'';
  const fm=d=>d?dstr(d,{day:'numeric',month:'short',year:'numeric'}):'date not saved';
- $('#sheet').innerHTML=`<div style="display:flex;gap:6px;align-items:center"><input id="fn" value="${esc(f)}" maxlength="30" style="font-size:18px;font-weight:700"><button class="chip" id="fnb">Rename</button></div><div class="sub" style="margin-top:6px">Spent on them ${money(tot)} · Returned ${money(tot-pend)} · <b class="${pend>.005?'warn':''}">Owes me ${money(pend)}</b></div><div class="sub">I owe them ${money(io)} · <b>${bb>.005?'Balance: they owe me '+money(bb):bb<-.005?'Balance: I owe '+money(-bb):'Balance: all settled'}</b></div>${nh?`<div class="sub">${nh} hidden from shares · Balance in the share (hidden left out): <b>${SS.net>.005?'they owe me '+money(SS.net):SS.net<-.005?'I owe '+money(-SS.net):'all settled'}</b></div>`:''}<input id="ph" type="tel" inputmode="tel" placeholder="WhatsApp number (optional, opens their chat)" value="${esc((S.phones||{})[f]||'')}" style="margin-top:8px"><div style="max-height:30vh;overflow:auto;margin-top:6px">`+(L.length?L.map(e=>{
+ $('#sheet').innerHTML=`<div style="display:flex;gap:6px;align-items:center"><input id="fn" value="${esc(f)}" maxlength="30" style="font-size:18px;font-weight:700"><button class="chip" id="fnb">Rename</button></div><div class="sub" style="margin-top:6px">Spent on them ${money(tot)} · Returned ${money(tot-pend)} · <b class="${pend>.005?'warn':''}">Owes me ${money(pend)}</b></div><div class="sub">I owe them ${money(io)} · <b>${bb>.005?'Balance: they owe me '+money(bb):bb<-.005?'Balance: I owe '+money(-bb):'Balance: all settled'}</b></div>${nh?`<div class="sub">${nh} hidden from shares · Balance in the share (hidden left out): <b>${SS.net>.005?'they owe me '+money(SS.net):SS.net<-.005?'I owe '+money(-SS.net):'all settled'}</b></div>`:''}<input id="ph" type="tel" inputmode="tel" placeholder="WhatsApp number (optional, opens their chat)" value="${esc((S.phones||{})[f]||'')}" style="margin-top:8px"><button class="chip" id="acc" style="margin-top:8px">${(S.emails||{})[f]?'🔓 App access: '+esc(S.emails[f]):'🔒 Give app access'}</button><div style="max-height:30vh;overflow:auto;margin-top:6px">`+(L.length?L.map(e=>{
   const o=isO(e),sh=shareF(e,f),ps=paidSum(e,f),left=Math.max(0,sh-ps),pl=(e.pay||{})[f]||[],lab=o?'Taken':isL(e)?'Sent':'Spent',hd=(e.hid||[]).includes(f),T0=tbc(e);
   return `<div class="row" style="cursor:default;align-items:flex-start${hd?';opacity:.55':''}"><div class="grow">${esc(e.cat)}${e.note?' · '+esc(e.note):''}${o?' · I owe':''}<small>${lab} ${fm(e.date)}${hd?' · Hidden from shares':''}</small>${T0?'<small style="color:var(--warn)">Amount to be confirmed. Edit this spend when you know it.</small>':`<small>${o?'Paid back':'Settled'} ${money(ps)} of ${money(sh)} · <b class="${left>.005?'warn':''}">${left>.005?'Remaining '+money(left):'Fully settled'}</b></small>`}${pl.map((p,i)=>`<small>• ${fm(p.d)} · ${money(p.a)}${p.n?' · '+esc(p.n):''} <button class="link" data-rp="${e.id}:${i}">remove</button></small>`).join('')}</div><div class="amt">${T0?'TBC':money(sh)}${!T0&&left>.005?`<button class="link" data-ap="${e.id}" style="display:block;margin-left:auto">Add payment</button>`:''}<button class="link" data-h="${e.id}" style="display:block;margin-left:auto">${hd?'Unhide':'Hide from share'}</button></div></div>`}).join(''):'<div class="sub">Nothing yet.</div>')+`</div>${bulk}<div class="two"><button id="pall" class="p">Add payment (any amount)</button></div><div class="two"><button id="sp" class="p">Share picture + text</button></div><div class="two"><button id="wa">Open WhatsApp chat (text)</button><button id="cl">Close</button></div><div class="two"><button id="fd" style="color:var(--warn)">Delete friend</button></div>`;
  $('#modal').classList.add('show');$('#cl').onclick=()=>$('#modal').classList.remove('show');
  $('#fnb').onclick=async()=>{const nn=$('#fn').value.trim(),r=renameFriend(f,nn);if(r===true){toast('Friend renamed');render();showFriend(nn)}else if(r==='dup'){const t=S.friends.find(x=>x!==f&&x.toLowerCase()===nn.toLowerCase());if(await dlg(`“${t}” already exists. Merge “${f}” into “${t}”?\nTheir entries and balances will be combined.`,'Merge')){mergeFriend(f,t);render();toast('Friends merged');showFriend(t)}else showFriend(f)}};
  $('#fd').onclick=async()=>{if(await deleteFriend(f)){$('#modal').classList.remove('show');render();toast('Friend deleted')}else showFriend(f)};
  $('#ph').onchange=()=>{S.phones=S.phones||{};S.phones[f]=$('#ph').value.trim();save()};$('#wa').onclick=()=>{$('#ph').onchange();shareWA(f)};$('#sp').onclick=()=>{$('#ph').onchange();sharePic(f)};
- $('#pall').onclick=()=>payAll(f);
+ $('#pall').onclick=()=>payAll(f);$('#acc').onclick=()=>access(f);
  if($('#hall'))$('#hall').onclick=()=>{L.forEach(e=>{if(settledF(e,f)){e.hid=e.hid||[];if(!e.hid.includes(f))e.hid.push(f)}});save();render();showFriend(f);toast('Settled payments are hidden from shares')};
  if($('#uall'))$('#uall').onclick=()=>{L.forEach(e=>{if(e.hid)e.hid=e.hid.filter(x=>x!==f)});save();render();showFriend(f);toast('All unhidden')};
  $('#sheet').onclick=ev=>{const d=ev.target.dataset;
   if(d.h){const e=S.entries.find(x=>x.id==d.h);e.hid=e.hid||[];const j=e.hid.indexOf(f);j<0?e.hid.push(f):e.hid.splice(j,1);save();render();showFriend(f);return}
   if(d.ap){payAsk(f,d.ap);return}
   if(d.rp){const p=d.rp.split(':'),e=S.entries.find(x=>x.id==p[0]);((e.pay||{})[f]||[]).splice(+p[1],1);syncPaid(e);save();render();showFriend(f)}}}
+function access(f){const cur=(S.emails||{})[f]||'',vis=sumF(f,true).L.length,hid=S.entries.filter(e=>inv(e,f)).length-vis;
+ $('#sheet').onclick=null;
+ $('#sheet').innerHTML=`<h1 style="margin:0;font-size:22px">${esc(f)}’s app access</h1><div class="sub" style="margin-top:6px">With access, ${esc(f)} signs in with an emailed code and sees only their own part of the splits you share with them: ${vis} now${hid?', and not the '+hid+' you have hidden':''}. Anything they add waits for your approval.</div><label for="ae">Their email</label><input id="ae" type="email" autocomplete="off" value="${esc(cur)}"><div class="two"><button id="as" class="p">${cur?'Save':'Give access'}</button>${cur?'<button id="ai">Send invite</button>':''}</div>${cur?'<div class="two"><button id="ax" style="color:var(--warn)">Remove access</button></div>':''}<div class="two"><button id="ab">Back</button></div>`;
+ $('#modal').classList.add('show');$('#ab').onclick=()=>showFriend(f);
+ $('#as').onclick=()=>{const m=$('#ae').value.trim().toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)){toast('Type a full email address.');return}
+  const o=S.friends.find(x=>x!==f&&(S.emails||{})[x]===m);if(o){toast('That email is already used for '+o+'.');return}
+  S.emails=S.emails||{};S.emails[f]=m;save();toast('Access saved');access(f)};
+ if(cur){$('#ax').onclick=async()=>{if(await dlg('Remove app access for '+f+'? Their splits stay in your list.','Remove')){delete S.emails[f];save();toast('Access removed')}showFriend(f)};
+  $('#ai').onclick=()=>{const t='Hi '+f+', you can now see our shared splits and add new ones here:\n'+location.origin+location.pathname+'\n\nSign in with '+cur+'. A 6-digit code will be emailed to you.';
+   let p=((S.phones||{})[f]||'').replace(/\D/g,'');if(p.length===10&&p[0]==='0')p='971'+p.slice(1);
+   if(!window.open('https://wa.me/'+p+'?text='+encodeURIComponent(t),'_blank')){try{navigator.clipboard.writeText(t)}catch(e){}toast('Invite copied. Paste it in WhatsApp.')}}}}
+function setPend(L){PEND=L;const n=L.length;$('#bdg').hidden=$('#bdg2').hidden=!n;$('#bdg').textContent=$('#bdg2').textContent=n;if(view==='appr'&&!$('#s-appr [disabled]'))rAppr()}
+function rAppr(){const M=id=>ROOT.menus.find(m=>m.id===id),fd=d=>dstr(d,{day:'numeric',month:'short',year:'numeric'}),amt=(m,n)=>(m?m.cur+' ':'')+(Math.round(n*100)/100).toLocaleString('en-US');
+ $('#appr').innerHTML=PEND.length?PEND.map(i=>{const m=M(i.menu),who=esc(i.name||i.email);let h,s,wait=false;
+  if(i.type==='split'){const v=i.how==='half'?i.amt/2:i.amt;
+   h=who+' added a split';s=`${esc(i.cat)}${i.note?' · '+esc(i.note):''} · ${fd(i.date)}<br>${i.payer==='friend'?who:'You'} paid ${amt(m,i.amt)}${i.how==='half'?', split in half':''}<br><b>${i.payer==='friend'?'You would owe them':'They would owe you'} ${amt(m,v)}</b>`}
+  else{const e=((m&&m.data.entries)||[]).find(x=>x.id===i.entry),w=PEND.find(x=>x.type==='split'&&x.id===i.entry),t=e||w;wait=!!w;
+   h=e&&e.ow||w&&w.payer==='friend'?who+' says you paid them':who+' says they paid you';
+   s=`<b>${amt(m,i.amt)}</b> on ${fd(i.date)}${i.note?' · '+esc(i.note):''}<br>For: ${t?esc(t.cat)+(t.note?' · '+esc(t.note):'')+' · '+fd(t.date):'a split that no longer exists'}${w?'<br>Approve that split first.':''}`}
+  if(!i.name)s+='<br><span class="warn">No longer has access. You can only reject this.</span>';
+  return `<div class="panel" style="margin-bottom:10px"><b>${h}</b><div class="sub" style="margin-top:4px">${s}</div><div class="two"><button data-no="${i.id}">Reject</button><button data-yes="${i.id}" class="p"${wait||!i.name?' disabled style="opacity:.45"':''}>Approve</button></div></div>`}).join(''):'<div class="panel sub">Nothing is waiting. Splits and payments your friends add will show here first.</div>'}
+$('#appr').onclick=async ev=>{const b=ev.target.closest('button');if(!b||b.disabled)return;const yes=!!b.dataset.yes,id=+(b.dataset.yes||b.dataset.no);
+ $('#appr').querySelectorAll('button').forEach(x=>{x.disabled=true});
+ try{if(HOST.store.get('dirty')){clearTimeout(pt);await send()}
+  await HOST.api('decide',{id,approve:yes});toast(yes?'Approved and added':'Rejected')}catch(e){toast(e.message)}
+ try{onRemote(await HOST.api('load'))}catch(e){}rAppr()};
+async function rData(){const L=[];ROOT.menus.forEach(m=>Object.keys(m.data.emails||{}).forEach(n=>L.push([n,m.data.emails[n],m.name])));
+ $('#dacc').innerHTML=L.length?L.map(x=>`<div class="row" style="cursor:default"><div class="grow">${esc(x[0])}<small>${esc(x[1])} · ${esc(x[2])}</small></div></div>`).join(''):'<div class="sub">Only you. To add someone, open Friends, tap a name, then “Give app access”.</div>';
+ $('#dfile').innerHTML='<div class="sub">Checking…</div>';
+ try{const w=await HOST.api('where'),B=(t,f,x)=>`<b>${t}</b><div class="sub">${esc(f.name)}${x?'<br>Folder: '+esc(x):''}</div><div style="font:13px monospace;word-break:break-all;margin:6px 0">${esc(f.id)}</div><button class="chip" data-cp="${esc(f.id)}">Copy ID</button> <a class="chip" style="text-decoration:none;display:inline-block" target="_blank" rel="noopener" href="${esc(f.url)}">Open in Drive</a>`;
+  $('#dfile').innerHTML=B('All my spends',w.data,w.data.folder)+'<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">'+B('Friends’ requests',w.requests)+'<div class="sub" style="margin-top:12px">To use another file, change DATA_FILE_ID in Config.gs. Never share or edit these files by hand.</div>'}
+ catch(e){$('#dfile').innerHTML='<div class="sub warn">'+esc(e.message)+'</div>'}}
+$('#dfile').onclick=e=>{const c=e.target.dataset.cp;if(c)navigator.clipboard.writeText(c).then(()=>toast('ID copied'),()=>toast('Press and hold the ID to copy it.'))};
 function syncPaid(e){e.paid=[];e.paidOn=e.paidOn||{};e.fr.forEach(f=>{const sh=shareF(e,f),ps=paidSum(e,f);if(sh>0&&ps>=sh-.005){e.paid.push(f);const d=((e.pay||{})[f]||[]).map(p=>p.d).filter(Boolean).sort().pop();if(d)e.paidOn[f]=d;else delete e.paidOn[f]}else delete e.paidOn[f]})}
 function migPay(e){e.pay=e.pay||{};e.fr.forEach(f=>{if(!e.pay[f]&&e.paid.includes(f)){const sh=shareF(e,f);if(sh>0)e.pay[f]=[{a:sh,d:(e.paidOn||{})[f]||'',n:''}]}})}
 function payAsk(f,id){const e=S.entries.find(x=>x.id==id),o=isO(e),sh=shareF(e,f),left=Math.max(0,sh-paidSum(e,f));
@@ -148,6 +206,7 @@ function renameFriend(o,n){if(!n||n===o)return false;
  S.friends=S.friends.map(x=>x===o?n:x);
  S.entries.forEach(e=>{if(e.pay&&e.pay[o]){e.pay[n]=e.pay[o];delete e.pay[o]}e.hid=(e.hid||[]).map(x=>x===o?n:x);e.fr=e.fr.map(x=>x===o?n:x);e.paid=e.paid.map(x=>x===o?n:x);if(e.paidOn&&e.paidOn[o]){e.paidOn[n]=e.paidOn[o];delete e.paidOn[o]}});
  if(S.phones&&S.phones[o]!==undefined){S.phones[n]=S.phones[o];delete S.phones[o]}
+ if(S.emails&&S.emails[o]!==undefined){S.emails[n]=S.emails[o];delete S.emails[o]}
  save();return true}
 function normTypes(){
  if(CUSTOM){
@@ -170,12 +229,13 @@ function mergeFriend(o,n){S.friends=S.friends.filter(x=>x!==o);
   else{e.fr=e.fr.map(x=>x===o?n:x);if(po.length)e.pay[n]=po}
   syncPaid(e)});
  if(S.phones){if(S.phones[o]&&!S.phones[n])S.phones[n]=S.phones[o];delete S.phones[o]}
+ if(S.emails){if(S.emails[o]&&!S.emails[n])S.emails[n]=S.emails[o];delete S.emails[o]}
  save()}
 async function deleteFriend(f){const k=S.entries.filter(e=>e.fr.includes(f)).length;
  const ok=await dlg(k?`Delete “${f}”?\n${k} entr${k==1?'y':'ies'} include${k==1?'s':''} ${f}. They stay in your history without ${f}: split spends become your own spends, and lend / I-owe records with only ${f} are removed.\nThis cannot be undone.`:`Delete “${f}”?`,'Delete');
  if(!ok)return false;
  S.entries=S.entries.filter(e=>{if(!e.fr.includes(f))return true;e.fr=e.fr.filter(x=>x!==f);e.paid=e.paid.filter(x=>x!==f);if(e.paidOn)delete e.paidOn[f];if(e.pay)delete e.pay[f];e.hid=(e.hid||[]).filter(x=>x!==f);if(!e.fr.length&&(isL(e)||isO(e)))return false;if(!isL(e)&&!isO(e)&&e.split>1)e.split=e.fr.length+1;return true});
- S.friends=S.friends.filter(x=>x!==f);if(S.phones)delete S.phones[f];save();return true}
+ S.friends=S.friends.filter(x=>x!==f);if(S.phones)delete S.phones[f];if(S.emails)delete S.emails[f];save();return true}
 const PEN='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>',BIN='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
 function row(e,acts){let meta=e.cat+(e.note?' · '+esc(e.note):'')+(e.fr.length?' · '+e.fr.map(esc).join(', '):'');
  let tag='';const o=owedT(e);
@@ -264,7 +324,7 @@ function rDash(){const E=S.entries,by={},cnt={},mon={};
  const FP=E.reduce((s,e)=>s+owedT(e),0),FO=E.reduce((s,e)=>s+ioweT(e),0),FB=FP-FO,FC=`<div class="glass" id="dfr" style="margin-top:10px;cursor:pointer"><small>With friends · balance to settle</small><div style="font-size:26px;font-weight:800;margin:4px 0;color:${FB>.005?'#33FF99':FB<-.005?'#FF9F6B':'#fff'}">${FB>.005?'+ ':FB<-.005?'− ':''}${money(Math.abs(FB))}</div><small>${FB>.005?'Plus: friends owe me':FB<-.005?'Minus: I owe friends':'All settled'}</small><div style="display:flex;justify-content:space-between;margin-top:8px;font-size:13px"><span>They owe me ${money(FP)}</span><span>I owe ${money(FO)}</span></div></div>`;
  $('#dbody').innerHTML=hero+FC+kp+`<h3>Month by month · tap a month</h3><div class="glass">${months}</div><h3>Type wise · all time · tap to open</h3>`+donut+`<div class="tiles" style="margin-top:10px">${tiles}</div><button class="chip" id="dmg" style="margin-top:10px;background:transparent;border-color:#1b3a57;color:#9be9ff">⚙ Add / edit / delete types</button>`}
 $('#dbody').onclick=ev=>{if(ev.target.closest('#dfr')){go('fr');return}const t=ev.target.closest('[data-t]');if(t){showType(t.dataset.t);return}const m=ev.target.closest('[data-mk]');if(m){showMonth(m.dataset.mk);return}if(ev.target.closest('#dhero'))showType('*');else if(ev.target.closest('#dmg'))openTypes()};
-function render(){({cal:rCal,add:()=>{},fr:rFr,hist:rHist,type:rType,dash:rDash})[view]()}
+function render(){({cal:rCal,add:()=>{},fr:rFr,hist:rHist,type:rType,dash:rDash,appr:rAppr,data:rData})[view]()}
 document.addEventListener('click',ev=>{const r=ev.target.closest('[data-e]');if(r)edit(+r.dataset.e)});
 function ask(e){$('#sheet').onclick=null;
  $('#sheet').innerHTML=`<h1 style="margin:0;font-size:22px">Was this split?</h1><div class="sub">${esc(e.cat)}${e.note?' · '+esc(e.note):''} on ${e.date}</div><div class="panel" style="margin:12px 0;padding:12px"><b style="font-size:28px">${money(e.amt)}</b></div>
@@ -286,19 +346,26 @@ function toast(m){let t=$('#toast');if(!t){t=document.createElement('div');t.id=
 function dlg(msg,ok){return new Promise(res=>{$('#sheet').onclick=null;$('#sheet').innerHTML=`<div style="white-space:pre-line;font-size:17px">${esc(msg)}</div><div class="two"><button id="dn">Cancel</button><button id="dy" class="p">${ok||'OK'}</button></div>`;$('#modal').classList.add('show');$('#dn').onclick=()=>{$('#modal').classList.remove('show');res(false)};$('#dy').onclick=()=>{$('#modal').classList.remove('show');res(true)}})}
 const setSync=t=>{$('#sync').textContent=t};
 function push(){if(!ref)return;if(!ROOT.synced){pull();return}clearTimeout(pt);setSync('Syncing…');pt=setTimeout(()=>send().catch(e=>setSync('Not synced yet, saved on this device'+why(e))),700)}
-function send(){const ts=ROOT.ts||Date.now();return HOST.api('save',{json:JSON.stringify(ROOT),ts}).then(()=>{if(ROOT.ts===ts){HOST.store.del('dirty');setSync('Synced on all your devices')}})}
+const base=v=>v===undefined?HOST.store.get('base')||0:HOST.store.set('base',v);
+let sending=null;
+function send(){if(sending)return sending.then(send,send);const ts=ROOT.ts||Date.now();
+ sending=HOST.api('save',{json:JSON.stringify(ROOT),ts,base:base()}).then(d=>{if(ROOT.ts!==ts)return;
+  if(d.json){const R=toRoot(JSON.parse(d.json));R.synced=true;adopt(R)}
+  base(d.ts);HOST.store.del('dirty');setSync('Synced on all your devices')}).finally(()=>{sending=null});return sending}
 function adopt(R){R=toRoot(R);const keep=ROOT.active;ROOT=R;if(R.menus.some(m=>m.id===keep))ROOT.active=keep;useMenu(ROOT.active,true);
  HOST.store.set('data',ROOT);
  updWs();render();ui()}
 const why=e=>e&&e.message?' · '+e.message:'';
 const blank=R=>!R.menus.some(m=>m.data.entries.length||m.data.friends.length);
-function onRemote(d){if(!d||typeof d.json!=='string'){setSync('Sync unavailable, saved on this device');return}
+let PEND=[];
+function onRemote(d){if(Array.isArray(d&&d.pending))setPend(d.pending);if(!d||typeof d.json!=='string'){setSync('Sync unavailable, saved on this device');return}
  if(!d.json){if(blank(ROOT)){setSync('Connected. No saved spends yet');return}ROOT.synced=true;save();return}
  let R;try{R=toRoot(JSON.parse(d.json))}catch(e){setSync('The data file in Drive could not be read. Nothing was changed');return}
- if(blank(ROOT)&&!blank(R)){R.synced=true;adopt(R);setSync('Synced on all your devices');return}
- if(!ROOT.synced){const lm=curMenu().data;if(lm.entries.length){const rm=R.menus.find(m=>m.id===ROOT.active)||R.menus[0],ids=new Set(rm.data.entries.map(e=>e.id));lm.entries.forEach(e=>{if(!ids.has(e.id))rm.data.entries.push(e)});rm.data.friends=[...new Set([...rm.data.friends,...lm.friends])]}R.synced=true;R.ts=Date.now();adopt(R);push()}
- else if((R.ts||0)>(ROOT.ts||0)){R.synced=true;adopt(R);setSync('Synced on all your devices')}
- else if((R.ts||0)<(ROOT.ts||0))push();else setSync('Synced on all your devices')}
+ if(blank(ROOT)&&!blank(R)){R.synced=true;adopt(R);base(R.ts);setSync('Synced on all your devices');return}
+ if(!ROOT.synced){const lm=curMenu().data;if(lm.entries.length){const rm=R.menus.find(m=>m.id===ROOT.active)||R.menus[0],ids=new Set(rm.data.entries.map(e=>e.id));lm.entries.forEach(e=>{if(!ids.has(e.id))rm.data.entries.push(e)});rm.data.friends=[...new Set([...rm.data.friends,...lm.friends])]}base(R.ts);R.synced=true;R.ts=Math.max(Date.now(),R.ts+1);adopt(R);HOST.store.set('dirty',1);push()}
+ else if(HOST.store.get('dirty')&&(d.saved||0)<=base())push()
+ else if((R.ts||0)>(ROOT.ts||0)){R.synced=true;adopt(R);base(R.ts);HOST.store.del('dirty');setSync('Synced on all your devices')}
+ else if((R.ts||0)<(ROOT.ts||0))push();else{base(R.ts);setSync('Synced on all your devices')}}
 function pull(){if(!ref)return;HOST.api('load').then(onRemote,e=>setSync('Sync unavailable, saved on this device'+why(e)))}
 function startSync(){ref=true;setSync('Syncing…');pull();setInterval(()=>{if(!document.hidden)pull()},HOST.syncSeconds*1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});window.addEventListener('online',pull)}
 async function signOut(all){$('#drawer').classList.remove('show');
@@ -308,7 +375,7 @@ async function signOut(all){$('#drawer').classList.remove('show');
 $('#d-out').onclick=()=>signOut(false);$('#d-all').onclick=()=>signOut(true);
 function toRoot(R){R=isObj(R)?R:{};if(Array.isArray(R.menus))R.menus=R.menus.filter(isObj);
  if(!Array.isArray(R.menus)||!R.menus.length){const d=Array.isArray(R.entries)?R:{entries:[],friends:[]};
-  R={menus:[{id:'m1',name:'UAE',cur:'AED',data:d}],active:'m1',remind:d.remind,morn:d.morn,night:d.night,lr:d.lr,ts:d.ts||0,synced:d.synced};
+  R={menus:[{id:'m1',name:HOST.firstMenu,cur:HOST.firstCurrency,data:d}],active:'m1',remind:d.remind,morn:d.morn,night:d.night,lr:d.lr,ts:d.ts||0,synced:d.synced};
   ['remind','morn','night','lr','ts','synced'].forEach(k=>{delete d[k]})}
  R.remind=R.remind||'21:00';R.morn=R.morn||'09:00';R.night=R.night||'21:00';R.lr=R.lr||{};
  R.menus.forEach(m=>{m.data=isObj(m.data)?m.data:{};const D=m.data;D.entries=(Array.isArray(D.entries)?D.entries:[]).filter(isObj);D.friends=Array.isArray(D.friends)?D.friends.filter(Boolean):[];if(Array.isArray(D.types))D.types=D.types.filter(t=>isObj(t)&&t.n);D.entries.forEach(cleanE);m.cur=m.cur||'AED';m.name=m.name||'Menu'});

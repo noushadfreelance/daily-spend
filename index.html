@@ -94,19 +94,22 @@ header button.ws{background:transparent;color:var(--brand);border:1.5px solid va
 #g-msg{min-height:1.4em;margin-top:14px}.go:disabled{opacity:.6}
 button:focus-visible,input:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 #ioshelp{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.bdg{background:#C2410C;color:#fff;border-radius:12px;min-width:22px;padding:0 6px;font-size:13px;font-weight:700;line-height:22px;text-align:center;display:inline-block}
+#fview{max-width:520px;margin:0 auto;padding:14px 14px 40px}#fview h1{font-size:22px;margin:0}
+#fmodal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9;display:flex;align-items:flex-end;justify-content:center}
 </style></head><body>
 <div id="gate" hidden><div class="gbox">
- <img src="icon-192.png" alt=""><h1 id="g-name">Daily Spend</h1><div class="sub">Sign in to see your spends</div>
+ <img src="icon-192.png" alt=""><h1 id="g-name">Daily Spend</h1><div class="sub">Sign in to continue</div>
  <div id="g-wait" class="sub" style="margin-top:20px">Connecting…</div>
  <form id="g-email" hidden><label for="g-mail">Your email</label><input id="g-mail" type="email" autocomplete="email" required><button class="go">Email me a code</button></form>
  <form id="g-code" hidden><div class="sub" id="g-sent"></div><label for="g-otp">Code</label><input id="g-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required><button class="go">Sign in</button><button type="button" class="go alt" id="g-back">Use another email or get a new code</button></form>
- <form id="g-password" hidden><label for="g-pw">Password</label><input id="g-pw" type="password" autocomplete="current-password" required><button class="go">Sign in</button></form>
- <form id="g-retry" hidden><button class="go">Try again</button></form>
+ <form id="g-password" hidden><label for="g-pw">Password</label><input id="g-pw" type="password" autocomplete="current-password" required><button class="go">Sign in</button><button type="button" class="go alt" id="g-asfriend">I am a friend: email me a code</button></form>
+  <form id="g-retry" hidden><button class="go">Try again</button></form>
  <div id="g-msg" class="sub" role="status"></div>
  <button class="link" data-install hidden>Install on home screen</button>
 </div></div>
 <div id="app" hidden>
-<header><button id="menu" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5l8-1.1v7H3zM12.5 4.2L21 3v8.4h-8.5zM3 12.6h8v7l-8-1.1zM12.5 12.6H21V21l-8.5-1.2z"/></svg>Menu</button><button id="wsb" class="ws" aria-label="Switch menu"></button><h1 id="ttl">Calendar</h1><div class="sub" id="sync" style="font-size:12px"></div></header>
+<header><button id="menu" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5l8-1.1v7H3zM12.5 4.2L21 3v8.4h-8.5zM3 12.6h8v7l-8-1.1zM12.5 12.6H21V21l-8.5-1.2z"/></svg>Menu<span id="bdg" class="bdg" hidden></span></button><button id="wsb" class="ws" aria-label="Switch menu"></button><h1 id="ttl">Calendar</h1><div class="sub" id="sync" style="font-size:12px"></div></header>
 <main>
 <section id="s-add">
  <div class="panel">
@@ -142,16 +145,20 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--brand);outline-
 </section>
 <section id="s-dash"><div class="neo"><div id="dbody"></div></div></section>
 <section id="s-hist"><input id="hs" type="search" placeholder="Search history: note, type, friend, amount, date" style="margin-bottom:6px"><div class="panel" id="hcnt" style="margin-bottom:8px;padding:10px 12px"></div><div id="hist"></div></section>
+<section id="s-appr"><div class="sub" style="margin-bottom:10px">Nothing here counts in your spends or balances until you approve it.</div><div id="appr"></div></section>
+<section id="s-data"><h2>Where my data is</h2><div class="panel" id="dfile"></div><h2>Who can sign in</h2><div class="panel" id="dacc"></div></section>
 <section id="s-type"><div class="chips" id="tchips"></div><div class="day"><span id="tl"></span><span id="tt"></span></div><div id="tlist"></div></section>
 </main>
 <div id="drawer"><nav>
- <button data-v="add">1.  Add spend</button><button data-v="cal">2.  Calendar</button><button data-v="fr">3.  Friends list &amp; splits</button><button data-v="hist">4.  Payment history</button><button data-v="type">5.  Type-wise spend</button><button data-v="dash">6.  Dashboard</button>
+ <button data-v="add">1.  Add spend</button><button data-v="cal">2.  Calendar</button><button data-v="fr">3.  Friends list &amp; splits</button><button data-v="hist">4.  Payment history</button><button data-v="type">5.  Type-wise spend</button><button data-v="dash">6.  Dashboard</button><button data-v="appr">7.  Approvals <span id="bdg2" class="bdg" hidden style="pointer-events:none"></span></button><button data-v="data">8.  My data &amp; access</button>
  <hr><button data-install hidden>Install on home screen</button><button id="d-out">Sign out</button><button id="d-all">Sign out on all devices</button>
 </nav></div>
 <div id="modal"><div class="sheet" id="sheet"></div></div>
 </div>
+<div id="fview" hidden></div><div id="fmodal" hidden><div class="sheet" id="fsheet"></div></div>
 <div id="ioshelp" hidden><div class="sheet"><b>Add to your home screen</b><ol><li>Open this page in Safari.</li><li>Tap the Share button.</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol><button class="go">Got it</button></div></div>
 <script src="config.js"></script>
 <script src="app.js"></script>
+<script src="friend.js"></script>
 <script src="auth.js"></script>
 </body></html>

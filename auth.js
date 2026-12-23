@@ -69,7 +69,9 @@
   }
 
   function signedIn(d) {
-    session = { token: d.token, exp: d.exp };
+    session = { token: d.token, exp: d.exp, role: d.role };
+    // A friend signing in on this phone must not leave the owner's saved copy behind
+    if (d.role === 'friend' && !store.get('dirty')) { store.del('data'); store.del('base'); }
     store.set('session', session);
     store.del('pending');
     say('');
@@ -115,6 +117,7 @@
     });
   };
   $('g-back').onclick = () => { store.del('pending'); $('g-mail').value = store.get('email') || ''; show('email'); say('You can ask for a new code one minute after the last one.'); };
+  $('g-asfriend').onclick = () => { $('g-mail').value = store.get('email') || ''; show('email'); say(''); };
   $('g-password').onsubmit = e => {
     e.preventDefault();
     busy(e.target, async () => {
@@ -125,11 +128,13 @@
   // ---------- Opening and leaving ----------
   function openApp() {
     $('gate').hidden = true;
+    if (session.role === 'friend') { $('fview').hidden = false; window.startFriendView({ api }); return; }
     $('app').hidden = false;
     const want = new URLSearchParams(location.search).get('go');
-    const screens = ['add', 'cal', 'fr', 'hist', 'type', 'dash'];
+    const screens = ['add', 'cal', 'fr', 'hist', 'type', 'dash', 'appr'];
     window.startDailySpend({
       api, store,
+      firstMenu: C.FIRST_MENU || 'My spends', firstCurrency: C.FIRST_CURRENCY || 'AED',
       syncSeconds: Math.max(10, Number(C.SYNC_SECONDS) || 20),
       screen: screens.includes(want) ? want : screens.includes(C.START_SCREEN) ? C.START_SCREEN : 'add'
     });
@@ -140,7 +145,7 @@
     if (everywhere) await api('logoutAll');
     else await api('logout').catch(() => { /* offline: this phone still forgets the session */ });
     leaving = true;
-    ['session', 'data', 'dirty', 'pending'].forEach(store.del);
+    ['session', 'data', 'dirty', 'base', 'pending'].forEach(store.del);
     location.reload();
   };
 
@@ -148,16 +153,15 @@
   const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   let prompt = null;
-  const buttons = document.querySelectorAll('[data-install]');
-  const showInstall = on => buttons.forEach(b => { b.hidden = !on; });
+  let offer = false;
+  const showInstall = on => { offer = on; document.querySelectorAll('[data-install]').forEach(b => { b.hidden = !on; }); };
+  window.canInstall = () => offer;
   showInstall(!installed && ios);
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; showInstall(true); });
   window.addEventListener('appinstalled', () => { prompt = null; showInstall(false); });
-  buttons.forEach(b => {
-    b.onclick = async () => {
-      if (prompt) { const p = prompt; prompt = null; showInstall(false); p.prompt(); return; }
-      $('ioshelp').hidden = false;
-    };
+  document.addEventListener('click', e => {
+    if (!e.target.closest('[data-install]')) return;
+    if (prompt) { const p = prompt; prompt = null; showInstall(false); p.prompt(); } else $('ioshelp').hidden = false;
   });
   $('ioshelp').onclick = () => { $('ioshelp').hidden = true; };
 

@@ -1,7 +1,7 @@
 // Keeps the app's own files on the phone so it opens offline.
 // It never stores anything from Google: your spends and sign-in do not pass through here.
-const CACHE = 'daily-spend-shell-1';
-const FILES = ['./', 'index.html', 'config.js', 'auth.js', 'app.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+const CACHE = 'daily-spend-shell-2';
+const FILES = ['./', 'index.html', 'config.js', 'auth.js', 'app.js', 'friend.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE)
